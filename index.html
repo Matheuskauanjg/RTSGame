@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#171a13">
+  <title>EPOCH · Vau da Pedra</title>
+  <link rel="stylesheet" href="./src/style.css">
+  <script type="module" src="./src/main.js"></script>
+</head>
+<body>
+  <main class="game-shell">
+    <header class="hud-top">
+      <div class="identity">
+        <span class="crest" aria-hidden="true"><b></b></span>
+        <div>
+          <h1>EPOCH</h1>
+          <span class="map-name">Vau da Pedra</span>
+        </div>
+      </div>
+      <div class="stockpile" aria-label="Recursos da civilização">
+        <div class="stock-item">
+          <span class="resource-icon wood" aria-hidden="true"></span>
+          <div><span>Madeira</span><output id="resource-wood">0</output></div>
+        </div>
+        <div class="stock-item">
+          <span class="resource-icon stone" aria-hidden="true"></span>
+          <div><span>Pedra</span><output id="resource-stone">0</output></div>
+        </div>
+        <div class="stock-item">
+          <span class="resource-icon food" aria-hidden="true"></span>
+          <div><span>Alimento</span><output id="resource-food">0</output></div>
+        </div>
+        <div class="stock-item">
+          <span class="resource-icon people" aria-hidden="true"></span>
+          <div><span>População</span><output id="population">0</output></div>
+        </div>
+      </div>
+      <div class="session">
+        <label class="mode-label" for="mode">Modo
+          <select id="mode">
+            <option value="sandbox">Sandbox</option>
+            <option value="conquest">Conquista</option>
+          </select>
+        </label>
+        <button class="session-new" type="button" data-action="new">Nova partida</button>
+        <div class="session-storage">
+          <button type="button" data-action="save" title="Salvar partida localmente">Salvar</button>
+          <button type="button" data-action="load" title="Carregar partida local">Carregar</button>
+        </div>
+      </div>
+    </header>
+
+    <section class="world-stage" aria-label="Mapa da partida">
+      <canvas id="world" aria-label="Mapa interativo do Vau da Pedra" tabindex="0">
+        Seu navegador precisa de suporte a Canvas para exibir o mapa.
+      </canvas>
+      <div class="world-overlay">
+        <div class="world-tag">
+          <span class="status-light" aria-hidden="true"></span>
+          <div>
+            <span>Era atual</span>
+            <strong id="era-name">Primitiva</strong>
+          </div>
+        </div>
+        <div class="world-time" aria-label="Tempo da simulação">
+          <button id="pause" type="button" aria-pressed="false" aria-label="Pausar a partida"><span data-pause-label>Pausar</span></button>
+          <label for="speed" class="sr-only">Velocidade</label>
+          <select id="speed" title="Velocidade da partida">
+            <option value="1">1×</option>
+            <option value="2">2×</option>
+            <option value="3">3×</option>
+          </select>
+        </div>
+      </div>
+      <p id="status" class="game-status" role="status">Carregando o mapa…</p>
+    </section>
+
+    <section class="command-bar" aria-label="Comandos da civilização">
+      <section class="command-section overview" aria-labelledby="overview-title">
+        <div class="panel-header"><h2 id="overview-title">Território</h2></div>
+        <canvas id="minimap" width="208" height="112" aria-label="Minimapa do território"></canvas>
+      </section>
+
+      <section class="command-section inspector" aria-labelledby="selection-title">
+        <div class="panel-header">
+          <h2 id="selection-title">Seleção</h2>
+          <output id="selection-count" aria-label="Unidades selecionadas">0</output>
+        </div>
+        <p id="selection-details" class="selection-details">Selecione uma unidade no mapa para dar ordens.</p>
+        <div class="button-strip">
+          <button type="button" data-action="idle">Trabalhador livre</button>
+          <button type="button" data-action="train-worker">Treinar trabalhador</button>
+          <button type="button" data-action="train-guard">Treinar guarda</button>
+        </div>
+      </section>
+
+      <section class="command-section construction" aria-labelledby="construction-title">
+        <div class="panel-header"><h2 id="construction-title">Construção</h2></div>
+        <div class="build-grid">
+          <button type="button" data-build="hut" aria-pressed="false"><span class="build-glyph home" aria-hidden="true"></span>Cabana</button>
+          <button type="button" data-build="depot" aria-pressed="false"><span class="build-glyph storage" aria-hidden="true"></span>Depósito</button>
+          <button type="button" data-build="barracks" aria-pressed="false"><span class="build-glyph barracks" aria-hidden="true"></span>Quartel</button>
+          <button type="button" data-build="farm" aria-pressed="false"><span class="build-glyph farm" aria-hidden="true"></span>Fazenda</button>
+        </div>
+      </section>
+
+      <section class="command-section progression" aria-labelledby="progression-title">
+        <div class="panel-header"><h2 id="progression-title">Objetivo</h2></div>
+        <p id="objective">Explore o território e desenvolva a vila.</p>
+        <button class="advance-button" type="button" data-action="advance">
+          <span>Avançar de era <small data-era-target></small></span><span aria-hidden="true">→</span>
+        </button>
+      </section>
+    </section>
+
+    <footer class="shortcut-bar" aria-label="Controles do mapa">
+      <span><kbd>Clique</kbd> Selecionar</span>
+      <span><kbd>Arrastar</kbd> Seleção em grupo</span>
+      <span><kbd>Botão direito</kbd> Dar ordem</span>
+      <span><kbd>WASD</kbd> Mover câmera</span>
+      <span><kbd>Roda</kbd> Zoom</span>
+      <span><kbd>Esc</kbd> Cancelar construção</span>
+    </footer>
+  </main>
+</body>
+</html>
