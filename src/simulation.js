@@ -1,6 +1,9 @@
 const TILE_DIRECTIONS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 const RESOURCE_NAMES = { wood: 'madeira', stone: 'pedra', food: 'alimento' };
 const SAVE_VERSION = 1;
+const FIRST_RAID = 90;
+const RAID_WARNING = 15;
+const MAX_RAIDERS = 8;
 
 export const BUILDINGS = {
   center: { name: 'Centro da aldeia', cost: {}, time: 0, footprint: [3, 3], hp: 220 },
@@ -18,7 +21,7 @@ export const ERAS = [
   { name: 'Renascimento', cost: { wood: 115, stone: 85, food: 80 } },
 ];
 
-const RECRUITS = {
+export const RECRUITS = {
   worker: { name: 'Trabalhador', cost: { food: 14 }, speed: 2.8, hp: 38, damage: 3 },
   guard: { name: 'Soldado', cost: { wood: 12, food: 20 }, speed: 3, hp: 72, damage: 12 },
 };
@@ -52,6 +55,13 @@ function inside(map, x, y) {
 function collision(game) {
   const { map, structures } = game;
   const blocked = map.blocked.map((row) => row.slice());
+  // O atlas marca árvores e rochas como obstáculos estáticos.
+  for (const node of game.nodes) {
+    if (node.remaining || node.structure || node.resource === 'food') continue;
+    const x = Math.floor(node.x);
+    const y = Math.floor(node.y);
+    if (!/water|bank/.test(map.tiles[y][x])) blocked[y][x] = false;
+  }
   for (const building of structures) {
     for (const [x, y] of footprint(building.kind, building.x, building.y)) {
       if (inside(map, x, y)) blocked[y][x] = true;
@@ -156,8 +166,9 @@ export function createGame(map, mode = 'sandbox') {
   const game = {
     map, mode: mode === 'conquest' ? 'conquest' : 'sandbox', era: 0,
     units: [], structures: [], nodes: [],
+    nextRaidAt: mode === 'conquest' ? FIRST_RAID : null, raidCount: 0,
     resources: { wood: 45, stone: 35, food: 40 },
-    nextId: 1, elapsed: 0, aiTimer: 8, guardTimer: 0, victory: false, ended: false, objective: null,
+    nextId: 1, elapsed: 0, aiTimer: 0, guardTimer: 0, victory: false, ended: false, objective: null,
     status: 'Selecione um trabalhador e dê uma ordem no mapa.',
   };
   for (const object of map.objects) {
@@ -229,6 +240,24 @@ function moveTarget(game, target, blocked) {
   return null;
 }
 
+// Distribui ordens de movimento em casas conectadas, sem atravessar o rio.
+function formation(game, destination, blocked, count) {
+  if (!destination) return [];
+  const points = [destination];
+  const seen = new Set([Math.floor(destination.y) * game.map.width + Math.floor(destination.x)]);
+  for (let i = 0; i < points.length && points.length < count; i += 1) {
+    for (const [dx, dy] of TILE_DIRECTIONS) {
+      const x = Math.floor(points[i].x) + dx;
+      const y = Math.floor(points[i].y) + dy;
+      const key = y * game.map.width + x;
+      if (!inside(game.map, x, y) || blocked[y][x] || seen.has(key)) continue;
+      seen.add(key);
+      points.push(point(x, y));
+    }
+  }
+  return points;
+}
+
 export function issue(game, ids, x, y, { queue = false } = {}) {
   if (game.ended) return false;
   if (!Number.isFinite(x) || !Number.isFinite(y) || !inside(game.map, x, y)) return false;
@@ -236,12 +265,18 @@ export function issue(game, ids, x, y, { queue = false } = {}) {
   if (!selected.length) return status(game, 'Selecione uma unidade primeiro.');
   const target = { x, y };
   const blocked = collision(game);
-  const enemyUnit = hit(game.units.filter((unit) => unit.team === 'enemy'), target, 0.65);
-  const enemyBuilding = hit(game.structures.filter((building) => building.team === 'enemy'), target, 1.05);
+  // O atlas ancora os sprites nos pés. Também aceite cliques na copa e no telhado.
+  const enemyUnit = hit(game.units.filter((unit) => unit.team === 'enemy'), { x, y: y + 0.3 }, 0.65);
+  const buildingHit = { x, y: y + 0.8 };
+  const enemyBuilding = hit(game.structures.filter((building) => building.team === 'enemy'), buildingHit, 1.15);
   const enemy = enemyUnit || enemyBuilding;
-  const unfinished = hit(game.structures.filter((building) => building.team === 'player' && building.progress < 1), target, 1.05);
-  const node = hit(game.nodes.filter((entry) => entry.remaining > 0 && availableNode(game, entry)), target, 0.72);
+  const unfinished = hit(game.structures.filter((building) => building.team === 'player' && building.progress < 1), buildingHit, 1.05);
+  const nodes = game.nodes.filter((entry) => entry.remaining > 0 && availableNode(game, entry));
+  const node = hit(nodes, target, 0.72)
+    ?? hit(nodes.filter((entry) => entry.resource === 'wood' || entry.structure), buildingHit, 0.79);
   const destination = moveTarget(game, target, blocked);
+  const positions = formation(game, destination, blocked, selected.length);
+  let moving = 0;
   let successes = 0;
   let queued = 0;
   for (const unit of selected) {
@@ -256,7 +291,7 @@ export function issue(game, ids, x, y, { queue = false } = {}) {
     if (enemy) assigned = queueOrder(game, unit, 'attack', enemy, enemyBuilding === enemy ? 1.45 : 1.05, blocked);
     else if (unfinished && unit.role === 'worker') assigned = queueOrder(game, unit, 'build', unfinished, 1.5, blocked);
     else if (node && unit.role === 'worker') assigned = queueOrder(game, unit, 'gather', node, node.structure ? 1.5 : 1.25, blocked);
-    else if (destination) assigned = queueOrder(game, unit, 'move', destination, 0, blocked);
+    else if (destination) assigned = queueOrder(game, unit, 'move', positions[moving++] ?? destination, 0, blocked);
     if (assigned) {
       if (!queue) unit.pending = [];
       successes += 1;
@@ -272,6 +307,28 @@ export function issue(game, ids, x, y, { queue = false } = {}) {
   return status(game, 'Movimento ordenado.', true);
 }
 
+function placement(game, kind, x, y) {
+  const tx = Math.floor(x) + 0.5;
+  const ty = Math.floor(y) + 0.8;
+  const blocked = collision(game);
+  const area = footprint(kind, tx, ty);
+  const occupants = [...game.units, ...game.nodes.filter((node) => node.remaining > 0)];
+  const occupied = new Set(occupants.map(({ x, y }) => Math.floor(x) + ',' + Math.floor(y)));
+  if (area.some(([ax, ay]) => !inside(game.map, ax, ay) || blocked[ay][ax] || occupied.has(ax + ',' + ay))) {
+    return null;
+  }
+
+  for (const [ax, ay] of area) blocked[ay][ax] = true;
+  return { tx, ty, blocked };
+}
+
+export function canPlace(game, kind, x, y) {
+  return !game.ended && Object.hasOwn(BUILDINGS, kind) && kind !== 'center' && kind !== 'outpost' &&
+    Number.isFinite(x) && Number.isFinite(y) && canPay(game, BUILDINGS[kind].cost) &&
+    game.units.some((unit) => unit.team === 'player' && unit.role === 'worker') &&
+    Boolean(placement(game, kind, x, y));
+}
+
 export function build(game, kind, x, y) {
   if (game.ended) return false;
   if (!Object.hasOwn(BUILDINGS, kind) || kind === 'center' || kind === 'outpost') return false;
@@ -282,21 +339,14 @@ export function build(game, kind, x, y) {
   if (!canPay(game, definition.cost)) return status(game, 'Recursos insuficientes para ' + definition.name.toLowerCase() + '.');
   const workers = game.units.filter((unit) => unit.team === 'player' && unit.role === 'worker');
   if (!workers.length) return status(game, 'Recrute um trabalhador para construir.');
-  const tx = Math.floor(x) + 0.5;
-  const ty = Math.floor(y) + 0.8;
-  const blocked = collision(game);
-  const area = footprint(kind, tx, ty);
-  const occupants = [...game.units, ...game.nodes.filter((node) => node.remaining > 0)];
-  const occupied = new Set(occupants.map(({ x, y }) => Math.floor(x) + ',' + Math.floor(y)));
-  if (area.some(([ax, ay]) => !inside(game.map, ax, ay) || blocked[ay][ax] || occupied.has(ax + ',' + ay))) {
-    return status(game, 'Terreno ocupado. Escolha uma área livre.');
-  }
-
-  for (const [ax, ay] of area) blocked[ay][ax] = true;
+  const site = placement(game, kind, x, y);
+  if (!site) return status(game, 'Terreno ocupado. Escolha uma área livre.');
+  const { tx, ty, blocked } = site;
   const proposed = { id: game.nextId, x: tx, y: ty };
   workers.sort((a, b) => Number(Boolean(a.order)) - Number(Boolean(b.order)) || distance(a, proposed) - distance(b, proposed));
   const builder = workers.find((worker) => queueOrder(game, worker, 'build', proposed, 1.5, blocked));
   if (!builder) return status(game, 'Nenhum trabalhador consegue chegar à obra.');
+  builder.pending = [];
   pay(game, definition.cost);
   addStructure(game, kind, 'player', tx, ty, 0);
   return status(game, definition.name + ' em construção.', true);
@@ -313,18 +363,27 @@ export function train(game, role = 'worker') {
   const site = completed.find((building) => building.kind === (role === 'guard' ? 'barracks' : 'center'));
   if (!site) return status(game, role === 'guard' ? 'Construa um quartel.' : 'O centro da aldeia é necessário.');
   const blocked = collision(game);
-  const [width] = BUILDINGS[site.kind].footprint;
+  const spawn = spawnPoints(game, site, blocked)[0];
+  if (!spawn) return status(game, 'Abra espaço perto da entrada para recrutar.');
+  pay(game, recruit.cost);
+  addUnit(game, role, 'player', spawn.x, spawn.y);
+  return status(game, recruit.name + ' recrutado.', true);
+}
+
+function spawnPoints(game, site, blocked) {
+  const [width, height] = BUILDINGS[site.kind].footprint;
   const left = Math.floor(site.x) - Math.floor(width / 2) - 1;
   const right = left + width + 1;
   const bottom = Math.floor(site.y) + 1;
-  const spaces = [[Math.floor(site.x), bottom], [left, bottom], [right, bottom], [left, bottom - 1], [right, bottom - 1]];
-  const open = spaces.find(([x, y]) => inside(game.map, x, y) && !blocked[y][x]
-    && !game.units.some((unit) => distance(unit, point(x, y)) < 0.5));
-  if (!open) return status(game, 'Abra espaço perto da entrada para recrutar.');
-  pay(game, recruit.cost);
-  const spawn = point(...open);
-  addUnit(game, role, 'player', spawn.x, spawn.y);
-  return status(game, recruit.name + ' recrutado.', true);
+  const spaces = [];
+  for (let y = bottom; y >= bottom - height - 1; y -= 1) {
+    for (let x = left; x <= right; x += 1) {
+      if (!inside(game.map, x, y) || blocked[y][x]) continue;
+      const space = point(x, y);
+      if (!game.units.some((unit) => distance(unit, space) < 0.65)) spaces.push(space);
+    }
+  }
+  return spaces.sort((a, b) => distance(a, site) - distance(b, site));
 }
 
 export function advance(game) {
@@ -374,7 +433,9 @@ function gather(game, unit, node, dt) {
   unit.order.work += dt;
   if (unit.order.work < 0.6) return;
   unit.order.work -= 0.6;
-  const amount = Math.min(node.remaining, 4 + game.era);
+  const nearbyDepot = game.structures.some(site => site.team === 'player' &&
+    site.kind === 'depot' && site.progress === 1 && distance(site, node) <= 5);
+  const amount = Math.min(node.remaining, 4 + game.era + Number(nearbyDepot));
   game.resources[node.resource] += amount;
   node.remaining -= amount;
   if (node.remaining <= 0) {
@@ -388,24 +449,56 @@ function construct(game, unit, building, dt) {
   if (building.progress === 1) {
     if (building.kind === 'hut') game.populationCap = populationLimit(game);
     unit.order = null;
-    status(game, BUILDINGS[building.kind].name + ' concluído.');
+    status(game, 'Obra concluída · ' + BUILDINGS[building.kind].name + '.');
   }
 }
 
+function scheduleRaid(game, blocked, dt) {
+  const remaining = game.nextRaidAt - game.elapsed;
+  if (remaining > 0) {
+    if (remaining <= RAID_WARNING && remaining + dt > RAID_WARNING) {
+      status(game, 'Incursão em 15 s! Posicione guardas na passagem do rio.');
+    }
+    return;
+  }
+
+  const base = game.structures.find((site) => site.id === game.objective.id);
+  const active = game.units.filter((unit) => unit.raider).length;
+  const count = Math.min(1 + game.raidCount, 5, MAX_RAIDERS - active);
+  const spaces = spawnPoints(game, base, blocked).slice(0, Math.max(0, count));
+  if (!spaces.length) {
+    game.nextRaidAt = game.elapsed + 30;
+    status(game, 'Incursão adiada. O posto rival está bloqueado.');
+    return;
+  }
+  for (const space of spaces) {
+    const unit = addUnit(game, 'guard', 'enemy', space.x, space.y);
+    unit.raider = true;
+  }
+  game.raidCount += 1;
+  game.nextRaidAt += Math.max(60, FIRST_RAID - 10 * game.raidCount);
+  game.aiTimer = 0;
+  const force = spaces.length === 1 ? '1 rival' : spaces.length + ' rivais';
+  status(game, 'Incursão ' + game.raidCount + ' · ' + force + ' a caminho da aldeia!');
+}
+
 function enemyBehavior(game, blocked, dt) {
+  scheduleRaid(game, blocked, dt);
   game.aiTimer -= dt;
   if (game.aiTimer > 0) return;
-  game.aiTimer = 4;
+  game.aiTimer = 0.5;
   const players = game.units.filter((unit) => unit.team === 'player' && unit.hp > 0);
-  for (const enemy of game.units.filter((unit) => unit.team === 'enemy' && unit.hp > 0 && !unit.order)) {
-    const maxDistance = game.elapsed > 54 ? 13 : 6;
-    const target = hit(players, enemy, maxDistance);
-    if (target) {
-      queueOrder(game, enemy, 'attack', target, 1.05, blocked);
-    } else if (!players.length) {
-      const center = game.structures.find((building) => building.team === 'player' && building.kind === 'center');
-      if (center) queueOrder(game, enemy, 'attack', center, 2, blocked);
-    }
+  const center = game.structures.find((site) => site.kind === 'center' && site.team === 'player');
+  for (const enemy of game.units) {
+    if (enemy.team !== 'enemy' || enemy.hp <= 0) continue;
+    // A guarnição protege o posto. Só os reforços avançam sobre a aldeia.
+    if (enemy.order && enemy.order.targetId !== center?.id) continue;
+    const target = hit(players, enemy, enemy.raider ? 2.8 : 3.8);
+    if (target && queueOrder(game, enemy, 'attack', target, 1.05, blocked)) continue;
+    if (enemy.order || !enemy.raider) continue;
+    if (center && queueOrder(game, enemy, 'attack', center, 2, blocked)) continue;
+    const survivor = hit(players, enemy, Infinity);
+    if (survivor) queueOrder(game, enemy, 'attack', survivor, 1.05, blocked);
   }
 }
 
@@ -423,8 +516,8 @@ function defend(game, blocked, dt) {
 
 function act(game, unit, blocked, dt) {
   const order = unit.order;
-  if (!order) return;
   unit.cooldown = Math.max(0, unit.cooldown - dt);
+  if (!order) return;
   order.age += dt;
   if (order.kind === 'move') {
     if (!followPath(unit, blocked, dt) || !order.path.length) unit.order = null;
@@ -491,6 +584,10 @@ export function step(game, elapsedSeconds) {
     game.ended = true;
     status(game, 'Vitória! O posto rival foi conquistado.');
   }
+  if (game.units.some((unit) => unit.raider && unit.hp <= 0) &&
+      !game.units.some((unit) => unit.raider && unit.hp > 0) && !game.ended) {
+    status(game, 'Incursão repelida! A aldeia está segura.');
+  }
   game.units = game.units.filter((unit) => unit.hp > 0);
   if (game.structures.some((building) => building.hp <= 0 && building.kind === 'hut')) {
     game.populationCap = populationLimit(game);
@@ -502,6 +599,7 @@ export function step(game, elapsedSeconds) {
     game.ended = true;
     status(game, 'Derrota. Sua civilização perdeu as últimas unidades e o centro da aldeia.');
   }
+  if (game.ended) game.nextRaidAt = null;
   return game;
 }
 
@@ -561,6 +659,16 @@ export function loadGame(map, serialized) {
     throw new Error('O progresso salvo é incompatível.');
   }
   const game = { ...saved.progress, map };
+  // Salvamentos v1 anteriores às incursões recebem tempo para preparar a defesa.
+  if (!Object.hasOwn(game, 'nextRaidAt') && !Object.hasOwn(game, 'raidCount')) {
+    game.nextRaidAt = game.mode === 'conquest' && !game.ended ? game.elapsed + FIRST_RAID : null;
+    game.raidCount = 0;
+  }
+  const active = game.mode === 'conquest' && !game.ended;
+  if (!Number.isSafeInteger(game.raidCount) || game.raidCount < 0 ||
+      (active ? !Number.isFinite(game.nextRaidAt) || game.nextRaidAt < 0 : game.nextRaidAt !== null)) {
+    throw new Error('Dados de incursão inválidos.');
+  }
   game.populationCap = populationLimit(game);
   return game;
 }

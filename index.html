@@ -1,127 +1,126 @@
 <!doctype html>
 <html lang="pt-BR">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#171a13">
-  <title>EPOCH · Vau da Pedra</title>
-  <link rel="stylesheet" href="./src/style.css">
-  <script type="module" src="./src/main.js"></script>
-</head>
-<body>
-  <main class="game-shell">
-    <header class="hud-top">
-      <div class="identity">
-        <span class="crest" aria-hidden="true"><b></b></span>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#121923" />
+    <title>EPOCH · Vau da Pedra</title>
+    <link rel="stylesheet" href="./src/style.css" />
+    <script type="module" src="./src/main.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>
+        <svg viewBox="0 0 36 44" aria-hidden="true">
+          <path fill="#e8ba6b" d="M1 2h34v30L18 43 1 32Z" />
+          <path fill="#1d5864" d="M3 4h30v27L18 40 3 31Z" />
+          <path fill="#123c51" d="M18 4h15v27L18 40Z" />
+          <path fill="#ffdc90" d="M7 10h22v4h-4v2h-5v9h5v2h4v4H7v-4h4v-2h5v-9h-5v-2H7Z" />
+          <path fill="#153746" d="M13 13h10l-5 5zm0 15h10l-5-5z" /></svg
+        >EPOCH
+      </h1>
+      <div class="stock">
         <div>
-          <h1>EPOCH</h1>
-          <span class="map-name">Vau da Pedra</span>
+          <i class="wood"></i><span>Madeira<output id="resource-wood"></output></span>
+        </div>
+        <div>
+          <i class="stone"></i><span>Pedra<output id="resource-stone"></output></span>
+        </div>
+        <div>
+          <i class="food"></i><span>Alimento<output id="resource-food"></output></span>
+        </div>
+        <div>
+          <i class="people"></i><span>População<output id="population"></output></span>
         </div>
       </div>
-      <div class="stockpile" aria-label="Recursos da civilização">
-        <div class="stock-item">
-          <span class="resource-icon wood" aria-hidden="true"></span>
-          <div><span>Madeira</span><output id="resource-wood">0</output></div>
-        </div>
-        <div class="stock-item">
-          <span class="resource-icon stone" aria-hidden="true"></span>
-          <div><span>Pedra</span><output id="resource-stone">0</output></div>
-        </div>
-        <div class="stock-item">
-          <span class="resource-icon food" aria-hidden="true"></span>
-          <div><span>Alimento</span><output id="resource-food">0</output></div>
-        </div>
-        <div class="stock-item">
-          <span class="resource-icon people" aria-hidden="true"></span>
-          <div><span>População</span><output id="population">0</output></div>
-        </div>
-      </div>
-      <div class="session">
-        <label class="mode-label" for="mode">Modo
-          <select id="mode">
-            <option value="sandbox">Sandbox</option>
-            <option value="conquest">Conquista</option>
-          </select>
-        </label>
-        <button class="session-new" type="button" data-action="new">Nova partida</button>
-        <div class="session-storage">
-          <button type="button" data-action="save" title="Salvar partida localmente">Salvar</button>
-          <button type="button" data-action="load" title="Carregar partida local">Carregar</button>
-        </div>
-      </div>
+      <nav>
+        <time id="clock">00:00</time>
+        <button id="pause" aria-label="Pausar" title="Pausar (P)">Ⅱ</button>
+        <select id="speed" aria-label="Velocidade">
+          <option value="1">1×</option>
+          <option value="2">2×</option>
+          <option value="3">3×</option>
+        </select>
+        <button id="menu" title="Menu da partida" aria-label="Menu da partida">☰</button>
+      </nav>
     </header>
-
-    <section class="world-stage" aria-label="Mapa da partida">
-      <canvas id="world" aria-label="Mapa interativo do Vau da Pedra" tabindex="0">
-        Seu navegador precisa de suporte a Canvas para exibir o mapa.
-      </canvas>
-      <div class="world-overlay">
-        <div class="world-tag">
-          <span class="status-light" aria-hidden="true"></span>
-          <div>
-            <span>Era atual</span>
-            <strong id="era-name">Primitiva</strong>
-          </div>
-        </div>
-        <div class="world-time" aria-label="Tempo da simulação">
-          <button id="pause" type="button" aria-pressed="false" aria-label="Pausar a partida"><span data-pause-label>Pausar</span></button>
-          <label for="speed" class="sr-only">Velocidade</label>
-          <select id="speed" title="Velocidade da partida">
-            <option value="1">1×</option>
-            <option value="2">2×</option>
-            <option value="3">3×</option>
-          </select>
-        </div>
+    <main>
+      <canvas id="world" tabindex="0" aria-label="Mapa interativo do Vau da Pedra"></canvas>
+      <aside>
+        <strong id="mode-name">Sandbox</strong>
+        <p id="objective"></p>
+        <b id="raid"></b>
+      </aside>
+      <div class="camera">
+        <button id="plus" aria-label="Aproximar">+</button>
+        <button id="home" title="Voltar à vila" aria-label="Voltar à vila">⌂</button>
+        <button id="minus" aria-label="Afastar">−</button>
       </div>
-      <p id="status" class="game-status" role="status">Carregando o mapa…</p>
-    </section>
-
-    <section class="command-bar" aria-label="Comandos da civilização">
-      <section class="command-section overview" aria-labelledby="overview-title">
-        <div class="panel-header"><h2 id="overview-title">Território</h2></div>
-        <canvas id="minimap" width="208" height="112" aria-label="Minimapa do território"></canvas>
+      <p id="status" role="status">Carregando o mapa…</p>
+      <div id="selection-details" hidden></div>
+      <div id="hint" hidden></div>
+    </main>
+    <footer>
+      <section class="overview">
+        <h2>Vau da Pedra</h2>
+        <canvas width="260" height="170" id="minimap" aria-label="Minimapa, clique para navegar"></canvas>
       </section>
-
-      <section class="command-section inspector" aria-labelledby="selection-title">
-        <div class="panel-header">
-          <h2 id="selection-title">Seleção</h2>
-          <output id="selection-count" aria-label="Unidades selecionadas">0</output>
-        </div>
-        <p id="selection-details" class="selection-details">Selecione uma unidade no mapa para dar ordens.</p>
-        <div class="button-strip">
-          <button type="button" data-action="idle">Trabalhador livre</button>
-          <button type="button" data-action="train-worker">Treinar trabalhador</button>
-          <button type="button" data-action="train-guard">Treinar guarda</button>
-        </div>
-      </section>
-
-      <section class="command-section construction" aria-labelledby="construction-title">
-        <div class="panel-header"><h2 id="construction-title">Construção</h2></div>
-        <div class="build-grid">
-          <button type="button" data-build="hut" aria-pressed="false"><span class="build-glyph home" aria-hidden="true"></span>Cabana</button>
-          <button type="button" data-build="depot" aria-pressed="false"><span class="build-glyph storage" aria-hidden="true"></span>Depósito</button>
-          <button type="button" data-build="barracks" aria-pressed="false"><span class="build-glyph barracks" aria-hidden="true"></span>Quartel</button>
-          <button type="button" data-build="farm" aria-pressed="false"><span class="build-glyph farm" aria-hidden="true"></span>Fazenda</button>
+      <section class="recruits">
+        <h2>
+          Recrutar
+          <button data-action="idle" title="Selecionar trabalhador livre (F)">
+            Livres <span id="idle"></span>
+          </button>
+        </h2>
+        <div class="cards">
+          <button data-action="train-worker" data-art="worker">Trabalhador</button>
+          <button data-action="train-guard" data-art="guard">Guarda</button>
         </div>
       </section>
-
-      <section class="command-section progression" aria-labelledby="progression-title">
-        <div class="panel-header"><h2 id="progression-title">Objetivo</h2></div>
-        <p id="objective">Explore o território e desenvolva a vila.</p>
-        <button class="advance-button" type="button" data-action="advance">
-          <span>Avançar de era <small data-era-target></small></span><span aria-hidden="true">→</span>
-        </button>
+      <section class="build">
+        <h2>Construir</h2>
+        <div class="cards">
+          <button data-build="hut" data-art="hut">Casa</button>
+          <button data-build="depot" data-art="depot">Depósito</button>
+          <button data-build="barracks" data-art="barracks">Quartel</button>
+          <button data-build="farm" data-art="farm">Fazenda</button>
+        </div>
       </section>
-    </section>
-
-    <footer class="shortcut-bar" aria-label="Controles do mapa">
-      <span><kbd>Clique</kbd> Selecionar</span>
-      <span><kbd>Arrastar</kbd> Seleção em grupo</span>
-      <span><kbd>Botão direito</kbd> Dar ordem</span>
-      <span><kbd>WASD</kbd> Mover câmera</span>
-      <span><kbd>Roda</kbd> Zoom</span>
-      <span><kbd>Esc</kbd> Cancelar construção</span>
+      <section class="era">
+        <h2 id="era-name"></h2>
+        <div class="track"><b>I</b><b>II</b><b>III</b><b>IV</b></div>
+        <button data-action="advance"><span data-era-target></span> <span aria-hidden="true">➜</span></button>
+        <div id="requirements"></div>
+      </section>
     </footer>
-  </main>
-</body>
+    <dialog aria-labelledby="title">
+      <button id="close" aria-label="Fechar">×</button>
+      <h2 id="title">Menu da partida</h2>
+      <div>
+        <button data-action="save">Salvar partida</button><button data-action="load">Carregar partida</button>
+      </div>
+      <div>
+        <select id="mode" aria-label="Modo da nova partida">
+          <option value="sandbox">Sandbox</option>
+          <option value="conquest">Conquista</option>
+        </select>
+        <button data-action="new">Nova partida</button>
+      </div>
+      <p>Uma nova partida substitui o progresso não salvo.</p>
+      <h2>Como jogar</h2>
+      <p>
+        Selecione com um clique ou arraste para agrupar. Use o botão direito para mover, coletar ou atacar. No
+        celular, toque na unidade e depois no destino. Arraste o mapa para navegar.
+      </p>
+      <p>
+        Construa casas para aumentar a população e fazendas para colher alimento. Em Conquista, proteja a
+        aldeia e destrua o posto além do rio.
+      </p>
+      <p>
+        WASD · Câmera &nbsp; / &nbsp; P · Pausa &nbsp; / &nbsp; Esc · Cancelar<br />Shift · Enfileirar ordens
+        &nbsp; / &nbsp; F · Trabalhador livre<br />Ctrl + 1–9 · Criar grupo &nbsp; / &nbsp; 1–9 · Selecionar
+        grupo
+      </p>
+    </dialog>
+  </body>
 </html>
